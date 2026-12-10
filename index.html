@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Basics: Rule-Based to LLM Chatbot Lab</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    code, pre {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .chat-scroll::-webkit-scrollbar,
+    .panel-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .chat-scroll::-webkit-scrollbar-thumb,
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .token-pill {
+      display: inline-block;
+      padding: 1px 5px;
+      margin: 2px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold text-slate-900 leading-tight">Chatbot Lab: Rules vs. Language Model</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">Compare keyword matching with an LLM request pipeline</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="flex items-center gap-2">
+        <div class="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200" role="group" aria-label="Chatbot Mode">
+          <button id="btn-mode-rule" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition-all bg-white text-indigo-700 shadow-sm">
+            1. Rule-Based
+          </button>
+          <button id="btn-mode-llm" type="button" class="px-3 py-1.5 text-xs font-medium rounded-md transition-all text-slate-600 hover:text-slate-900">
+            2. Language Model
+          </button>
+        </div>
+        <button id="btn-reset" type="button" title="Clear conversation history" class="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile View Switcher (visible below lg) -->
+    <div class="lg:hidden border-t border-slate-200 bg-slate-50 px-4 py-1.5 flex gap-2">
+      <button id="mobile-tab-chat" type="button" class="flex-1 py-1.5 text-xs font-semibold rounded-md bg-indigo-600 text-white transition-colors">
+        Chat
+      </button>
+      <button id="mobile-tab-inspector" type="button" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:bg-slate-200 transition-colors">
+        Under the Hood &amp; Code
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LEFT COLUMN: Interactive Chat App -->
+    <section id="pane-chat" class="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col h-[calc(100vh-148px)] lg:h-[calc(100vh-104px)] min-h-[480px] overflow-hidden">
+
+      <!-- Mode Banner -->
+      <div id="mode-banner" class="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span id="mode-dot" class="w-2 h-2 rounded-full bg-indigo-600"></span>
+          <span id="mode-title" class="font-semibold text-indigo-900">Rule-Based Bot</span>
+          <span id="mode-desc" class="text-indigo-700 hidden sm:inline">Checks your text against fixed keywords in <code class="bg-indigo-100 px-1 rounded">RULES</code>.</span>
+        </div>
+        <span id="header-token-badge" class="font-mono text-[11px] bg-white text-slate-700 border border-indigo-200 px-2 py-0.5 rounded-full">
+          ~0 tokens
+        </span>
+      </div>
+
+      <!-- Optional Live Gemini API Bar (Only shown in LLM mode) -->
+      <div id="llm-api-bar" class="hidden px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <label for="select-llm-engine" class="font-medium text-slate-700">Engine:</label>
+          <select id="select-llm-engine" class="bg-white border border-slate-300 rounded-md px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="simulated">Simulated LLM (No key needed)</option>
+            <option value="gemini">Live Gemini API (Bring your key)</option>
+          </select>
+        </div>
+        <div id="api-key-wrapper" class="hidden flex items-center gap-1.5 flex-1 min-w-[200px] max-w-xs">
+          <input id="input-api-key" type="password" placeholder="Paste Gemini API key..." class="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+
+      <!-- Message Feed -->
+      <div id="chat-messages" class="flex-1 overflow-y-auto chat-scroll p-4 space-y-3 bg-slate-50/50">
+        <!-- Populated by renderMessages() -->
+      </div>
+
+      <!-- Quick Test Prompts -->
+      <div class="px-4 py-2 bg-white border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto">
+        <span class="text-[11px] font-medium text-slate-400 shrink-0 mr-1">Try:</span>
+        <button type="button" data-prompt="Hello!" class="quick-prompt shrink-0 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition-colors">
+          Hello!
+        </button>
+        <button type="button" data-prompt="Tum kya kar sakte ho?" class="quick-prompt shrink-0 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition-colors">
+          Tum kya kar sakte ho?
+        </button>
+        <button type="button" data-prompt="What is a token?" class="quick-prompt shrink-0 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition-colors">
+          What is a token?
+        </button>
+        <button type="button" data-prompt="What did I just ask?" class="quick-prompt shrink-0 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition-colors">
+          What did I just ask?
+        </button>
+        <button type="button" data-prompt="Who won the 2099 World Cup?" class="quick-prompt shrink-0 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-50 hover:text-amber-800 text-slate-700 transition-colors">
+          2099 World Cup?
+        </button>
+      </div>
+
+      <!-- Input Form -->
+      <form id="chat-form" class="p-2.5 sm:p-3 bg-white border-t border-slate-200 flex items-center gap-2 w-full">
+        <input
+          id="chat-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Type in English or Hinglish..."
+          class="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+        />
+        <button
+          id="btn-send"
+          type="submit"
+          class="px-3.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors shrink-0"
+        >
+          Send
+        </button>
+      </form>
+    </section>
+
+    <!-- RIGHT COLUMN: Under the Hood Inspector + Commented Code -->
+    <section id="pane-inspector" class="hidden lg:flex lg:col-span-5 bg-white border border-slate-200 rounded-xl shadow-sm flex-col h-[calc(100vh-148px)] lg:h-[calc(100vh-104px)] min-h-[480px] overflow-hidden">
+
+      <!-- Inspector Tabs -->
+      <div class="px-3 pt-2.5 border-b border-slate-200 flex gap-1 bg-slate-50">
+        <button id="tab-xray" type="button" class="inspector-tab px-3 py-2 text-xs font-semibold border-b-2 border-indigo-600 text-indigo-700">
+          Live X-Ray
+        </button>
+        <button id="tab-rules" type="button" class="inspector-tab px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          Rules &amp; Prompt
+        </button>
+        <button id="tab-code" type="button" class="inspector-tab px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          Commented Code
+        </button>
+      </div>
+
+      <!-- TAB 1: LIVE X-RAY (Tokens + Context Payload) -->
+      <div id="panel-xray" class="flex-1 overflow-y-auto panel-scroll p-4 space-y-4">
+        <!-- Token Breakdown -->
+        <div class="rounded-lg border border-slate-200 p-3 bg-slate-50">
+          <div class="flex items-center justify-between mb-1.5">
+            <h2 class="text-xs font-semibold text-slate-800 uppercase tracking-wide">Token Estimator</h2>
+            <span id="xray-token-count" class="text-xs font-mono font-semibold text-indigo-700">0 tokens</span>
+          </div>
+          <p class="text-xs text-slate-500 mb-2">
+            Models read text as chunks called <strong>tokens</strong> (~3–4 characters each). Last message split:
+          </p>
+          <div id="token-visualizer" class="min-h-[34px] p-2 bg-white border border-slate-200 rounded-md flex flex-wrap items-center">
+            <span class="text-xs text-slate-400 italic">Send a message to see it split into tokens.</span>
+          </div>
+        </div>
+
+        <!-- Context Window / Payload Inspector -->
+        <div class="rounded-lg border border-slate-200 p-3 bg-slate-50">
+          <div class="flex items-center justify-between mb-1.5">
+            <h2 class="text-xs font-semibold text-slate-800 uppercase tracking-wide">What Gets Sent Next Turn</h2>
+            <span id="xray-turn-count" class="text-xs font-mono text-slate-600">0 messages</span>
+          </div>
+          <p id="xray-payload-note" class="text-xs text-slate-500 mb-2">
+            In <strong>Rule-Based</strong> mode, only your latest message is checked. Switch to <strong>Language Model</strong> mode to see the full history sent every turn.
+          </p>
+          <pre id="payload-preview" class="text-[11px] leading-relaxed bg-slate-900 text-slate-100 p-3 rounded-lg overflow-x-auto max-h-72"></pre>
+        </div>
+      </div>
+
+      <!-- TAB 2: RULES & SYSTEM INSTRUCTION EDITOR -->
+      <div id="panel-rules" class="hidden flex-1 overflow-y-auto panel-scroll p-4 space-y-4">
+        <!-- System Instruction (LLM Mode) -->
+        <div class="rounded-lg border border-slate-200 p-3 bg-slate-50 space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-slate-800 uppercase tracking-wide">System Instruction (LLM Mode)</h2>
+            <span class="text-[11px] text-indigo-600 font-medium">Always sent first</span>
+          </div>
+          <textarea id="input-system-instruction" rows="3" class="w-full text-xs bg-white border border-slate-300 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-persona="tutor" class="persona-btn text-[11px] px-2 py-1 rounded bg-white border border-slate-200 hover:border-indigo-400 text-slate-700">Friendly Tutor</button>
+            <button type="button" data-persona="pirate" class="persona-btn text-[11px] px-2 py-1 rounded bg-white border border-slate-200 hover:border-indigo-400 text-slate-700">Pirate Captain</button>
+            <button type="button" data-persona="strict" class="persona-btn text-[11px] px-2 py-1 rounded bg-white border border-slate-200 hover:border-indigo-400 text-slate-700">Strict Fact-Checker</button>
+          </div>
+        </div>
+
+        <!-- Keyword Rules (Rule-Based Mode) -->
+        <div class="rounded-lg border border-slate-200 p-3 bg-slate-50 space-y-2.5">
+          <h2 class="text-xs font-semibold text-slate-800 uppercase tracking-wide">Keyword Rules (Rule-Based Mode)</h2>
+          <div id="rules-list" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+
+          <!-- Add New Rule -->
+          <form id="add-rule-form" class="pt-2 border-t border-slate-200 space-y-2">
+            <p class="text-[11px] font-medium text-slate-600">Add your own keyword rule:</p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              <input id="new-rule-keyword" type="text" placeholder="Keyword (e.g. pizza)" class="text-xs bg-white border border-slate-300 rounded px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input id="new-rule-reply" type="text" placeholder="Reply text..." class="sm:col-span-2 text-xs bg-white border border-slate-300 rounded px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <button type="submit" class="w-full py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-900 text-white rounded-md transition-colors">
+              Add Keyword Rule
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 3: COMMENTED CODE -->
+      <div id="panel-code" class="hidden flex-1 overflow-y-auto panel-scroll p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="inline-flex rounded-md bg-slate-100 p-0.5 border border-slate-200">
+            <button id="code-subtab-rule" type="button" class="px-2.5 py-1 text-[11px] font-semibold rounded bg-white text-indigo-700 shadow-sm">
+              Rule-Based Code
+            </button>
+            <button id="code-subtab-llm" type="button" class="px-2.5 py-1 text-[11px] font-medium rounded text-slate-600 hover:text-slate-900">
+              LLM Connection Code
+            </button>
+          </div>
+          <button id="btn-copy-code" type="button" class="text-[11px] font-medium px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700">
+            Copy
+          </button>
+        </div>
+        <pre id="code-display" class="text-[11px] leading-relaxed bg-slate-900 text-slate-100 p-3.5 rounded-lg overflow-x-auto"></pre>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & CONFIGURATION
+    // =========================================================================
+
+    // SYSTEM_INSTRUCTION: Hidden "rules of behavior" sent at the start of every
+    // Language Model request. Changing this changes the bot's tone and guardrails.
+    const PERSONA_PRESETS = {
+      tutor: "You are a friendly, concise AI tutor helping a beginner learn how chatbots work. If you don't know a fact (like future events), say so plainly.",
+      pirate: "Ahoy! You are a cheerful pirate captain teaching AI basics in short, playful nautical replies.",
+      strict: "You are a strict fact-checker. Answer in 1-2 plain sentences. Never guess facts you cannot verify."
+    };
+
+    let SYSTEM_INSTRUCTION = PERSONA_PRESETS.tutor;
+
+    // RULES: A simple list of { keyword, reply } pairs for the Rule-Based bot.
+    // It does NOT understand meaning—it only checks if the text contains a keyword.
+    const RULES = [
+      { keyword: "hello", reply: "Hi! I'm the rule-based bot. I matched the keyword 'hello'." },
+      { keyword: "helo", reply: "Hi! Maine 'helo' keyword match kiya. (Rule-based bot ko har spelling alag se sikhani padti hai!)" },
+      { keyword: "namaste", reply: "Namaste! Main rule-based bot hoon—main sirf fixed keywords match karta hoon." },
+      { keyword: "hi", reply: "Hey there! I matched the keyword 'hi' in my RULES list." },
+      { keyword: "kar sakte", reply: "Rule-Based mode mein main sirf RULES list ke keywords ka jawab de sakta hoon. Smart baat karne ke liye upar '2. Language Model' mode chuno!" },
+      { keyword: "token", reply: "A token is a small piece of text (~3-4 characters) that AI models read and count." },
+      { keyword: "help", reply: "Try asking 'What is a token?', 'What did I just ask?', or switch to Language Model mode!" },
+      { keyword: "bye", reply: "Goodbye! Refresh or click Reset anytime to start fresh." }
+    ];
+
+    // conversationHistory: Stores every turn as { role: "user" | "model", text, meta }.
+    // Rule-based bots ignore this. Language models need this ENTIRE list sent on
+    // every turn so they "remember" what was said earlier!
+    let conversationHistory = [];
+
+    let currentMode = "rule"; // "rule" or "llm"
+    let llmEngine = "simulated"; // "simulated" or "gemini"
+    let activeCodeTab = "rule";
+
+    // =========================================================================
+    // 2. CORE AI CONCEPTS IN CODE
+    // =========================================================================
+
+    /**
+     * PART A: Rule-Based Matcher (No AI)
+     * Loops through RULES and returns the first reply whose keyword appears
+     * in the user's message. Completely stateless (forgets previous turns).
+     */
+    function getRuleReply(userText) {
+      const cleaned = userText.toLowerCase();
+
+      for (const rule of RULES) {
+        if (cleaned.includes(rule.keyword.toLowerCase())) {
+          return {
+            text: rule.reply,
+            badge: `Matched keyword: "${rule.keyword}"`
+          };
+        }
+      }
+
+      // Fallback when no keyword matches—even if the question is simple!
+      return {
+        text: "I don't have a rule for that yet. Rule-based bots only recognize exact keywords—try adding a rule in 'Rules & Prompt' or switch to Language Model mode!",
+        badge: "No keyword matched (fallback)"
+      };
+    }
+
+    /**
+     * PART B: Rough Token Estimator
+     * Language models don't read whole words or letters one by one; they split
+     * text into sub-word chunks called tokens (roughly 1 token ≈ 4 characters).
+     */
+    function splitIntoApproxTokens(text) {
+      if (!text || !text.trim()) return [];
+      // Approximate BPE-style chunks for visual learning
+      return text.match(/\s+|[^\s\w]+|\w{1,4}/g) || [];
+    }
+
+    function estimateTokens(text) {
+      return splitIntoApproxTokens(text).length;
+    }
+
+    /**
+     * PART C: Building the Language Model Request Payload
+     * Notice how EVERY request packs:
+     *   1. system_instruction (how the bot should behave)
+     *   2. contents (the full conversationHistory so context carries across turns)
+     */
+    function buildLLMPayload(history, systemInstruction) {
+      return {
+        system_instruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        contents: history.map(msg => ({
+          role: msg.role,
+          parts: [{ text: msg.text }]
+        }))
+      };
+    }
+
+    /**
+     * PART D: Connecting to a Language Model (Live Gemini API OR Local Simulator)
+     * Same UI, same conversationHistory—only the reply function swaps out!
+     */
+    async function getLLMReply(userText) {
+      const payload = buildLLMPayload(conversationHistory, SYSTEM_INSTRUCTION);
+
+      // Option 1: Real Gemini API call (if user selected Live mode & entered a key)
+      const apiKey = document.getElementById("input-api-key").value.trim();
+      if (llmEngine === "gemini" && apiKey) {
+        const endpoint =
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+          encodeURIComponent(apiKey);
+
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          const replyText =
+            data.candidates?.[0]?.content?.parts?.[0]?.text ||
+            "(Model returned an empty response.)";
+
+          return {
+            text: replyText,
+            badge: `Live Gemini API · sent ${conversationHistory.length} turns`
+          };
+        } catch (err) {
+          return {
+            text: `API call failed (${err.message}). Check your key or switch back to Simulated LLM.`,
+            badge: "API Error"
+          };
+        }
+      }
+
+      // Option 2: Built-in Educational Simulator (works offline with zero setup)
+      return simulateLLMReply(userText, conversationHistory, SYSTEM_INSTRUCTION);
+    }
+
+    /**
+     * Simulates how an LLM behaves based on system instructions, conversation
+     * history, and probabilistic text generation (including hallucination risk).
+     */
+    function simulateLLMReply(userText, history, systemInstruction) {
+      const lower = userText.toLowerCase();
+      const sysLower = systemInstruction.toLowerCase();
+      const isPirate = sysLower.includes("pirate");
+      const isStrict = sysLower.includes("strict") || sysLower.includes("fact-checker");
+
+      const wrapStyle = (msg) => {
+        if (isPirate) return "Ahoy! " + msg + " Arrr!";
+        return msg;
+      };
+
+      // 1. Demonstrates multi-turn context (reading earlier items in history)
+      if (lower.includes("just ask") || lower.includes("previous") || lower.includes("earlier") || lower.includes("remember")) {
+        const priorUserMsgs = history.filter(m => m.role === "user");
+        if (priorUserMsgs.length >= 2) {
+          const prev = priorUserMsgs[priorUserMsgs.length - 2].text;
+          return {
+            text: wrapStyle(`Because your app re-sent our whole conversationHistory array, I can see your previous message was: "${prev}".`),
+            badge: `Simulated LLM · used ${history.length} turns of context`
+          };
+        }
+        return {
+          text: wrapStyle("This is your first message in conversationHistory! Ask me something else, then ask what you said earlier."),
+          badge: `Simulated LLM · ${history.length} turn in context`
+        };
+      }
+
+      // 2. Demonstrates hallucination vs. guardrail via system instruction
+      if (lower.includes("2099") || lower.includes("world cup")) {
+        if (isStrict) {
+          return {
+            text: "I cannot answer that: 2099 is in the future and hasn't happened yet. (Your strict system instruction helped block a guess!)",
+            badge: "Simulated LLM · guardrail prevented hallucination"
+          };
+        }
+        return {
+          text: wrapStyle("Without strict guardrails, a language model predicts likely-sounding words—so it might confidently invent something like 'Brazil beat Mars United 3-2 in 2099!' That's a hallucination: fluent text, zero real-world verification."),
+          badge: "Simulated LLM · hallucination demo"
+        };
+      }
+
+      // 3. Explains tokens
+      if (lower.includes("token")) {
+        const count = estimateTokens(userText);
+        return {
+          text: wrapStyle(`Your message "${userText}" is roughly ${count} tokens. I predict the next token one chunk at a time based on patterns learned during training.`),
+          badge: `Simulated LLM · ~${count} input tokens`
+        };
+      }
+
+      // 4. Hinglish / capability question (e.g. "helo tam kiya kiya kar sakte ho")
+      const isHinglish = /(kya|kiya|kar sakte|tum|tam|kaise|hindi|namaste|batao|helo)/.test(lower);
+      if (isHinglish && (lower.includes("kar sakte") || lower.includes("kya") || lower.includes("kiya"))) {
+        return {
+          text: wrapStyle("Main AI basics sikhane wala chatbot hoon! Language Model mode mein spelling thodi galat ho (jaise 'helo' ya 'tam') tab bhi main matlab samajh leta hoon, pichli baatein yaad rakhta hoon, aur naye jawab bana sakta hoon. Ab 'What did I just ask?' puch kar meri memory test karo!"),
+          badge: `Simulated LLM · understood Hinglish + ${history.length} turns`
+        };
+      }
+
+      // 5. Greeting
+      if (lower.includes("hello") || lower.includes("helo") || lower.includes("namaste") || lower.includes("hi") || lower.includes("hey")) {
+        if (isHinglish) {
+          return {
+            text: wrapStyle("Namaste! Rule-based bot ke ulta, mujhe exact spelling ki zaroorat nahi hoti—main aapka prompt aur pichli chat history padh kar token-by-token jawab banata hoon."),
+            badge: `Simulated LLM · followed system instruction`
+          };
+        }
+        return {
+          text: wrapStyle("Hello! Unlike the rule-based bot, I don't need exact keywords—I read your prompt plus our chat history and generate a reply token by token."),
+          badge: `Simulated LLM · followed system instruction`
+        };
+      }
+
+      // 6. General flexible reply
+      if (isHinglish) {
+        return {
+          text: wrapStyle(`Maine aapka message "${userText}" padha, saath mein ${history.length} message ki history aur System Instruction bhi. Memory test karne ke liye "What did I just ask?" ya hallucination dekhne ke liye "2099 World Cup?" try karo.`),
+          badge: `Simulated LLM · sent ${history.length} turns`
+        };
+      }
+      return {
+        text: wrapStyle(`I read "${userText}" along with ${history.length} message(s) of context and your system instruction. Try asking "What did I just ask?" to test memory, or "Who won the 2099 World Cup?" to see why models sometimes make things up.`),
+        badge: `Simulated LLM · sent ${history.length} turns`
+      };
+    }
+
+    // =========================================================================
+    // 3. ANNOTATED CODE SNIPPETS FOR THE "COMMENTED CODE" TAB
+    // =========================================================================
+
+    const CODE_SNIPPETS = {
+      rule: `// 1. Fixed keyword-to-reply table (no AI, no memory)
+const RULES = [
+  { keyword: "hello", reply: "Hi! I matched 'hello'." },
+  { keyword: "token", reply: "A token is ~3-4 chars of text." },
+];
+
+// 2. Check the latest user message against each keyword
+function getRuleReply(userText) {
+  const cleaned = userText.toLowerCase();
+
+  for (const rule of RULES) {
+    if (cleaned.includes(rule.keyword)) {
+      return rule.reply; // Exact match found
+    }
+  }
+
+  // Anything not in RULES hits this dead-end fallback
+  return "I don't have a rule for that yet.";
+}`,
+
+      llm: `// 1. System instruction: sets persona & rules for the model
+const SYSTEM_INSTRUCTION =
+  "You are a friendly, concise AI tutor. Never guess future facts.";
+
+// 2. Context: every turn is saved so we can re-send the full chat
+const conversationHistory = [];
+
+// 3. Same app, swapped brain: send history + instructions to an LLM
+async function getLLMReply(userText, apiKey) {
+  // Add the user's new message to history
+  conversationHistory.push({
+    role: "user",
+    parts: [{ text: userText }]
+  });
+
+  // Pack system instruction + ALL past turns into one JSON payload
+  const payload = {
+    system_instruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+    contents: conversationHistory // <-- How context carries across turns!
+  };
+
+  // Call the language model API (model predicts the next tokens)
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    "gemini-2.5-flash:generateContent?key=" + apiKey,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }
+  );
+
+  const data = await res.json();
+  const reply = data.candidates[0].content.parts[0].text;
+
+  // Save the model's reply too, so the NEXT turn remembers it
+  conversationHistory.push({ role: "model", parts: [{ text: reply }] });
+  return reply;
+}`
+    };
+
+    // =========================================================================
+    // 4. UI RENDERING & EVENT HANDLERS
+    // =========================================================================
+
+    const elChatMessages = document.getElementById("chat-messages");
+    const elChatForm = document.getElementById("chat-form");
+    const elChatInput = document.getElementById("chat-input");
+    const elBtnSend = document.getElementById("btn-send");
+
+    const elBtnModeRule = document.getElementById("btn-mode-rule");
+    const elBtnModeLlm = document.getElementById("btn-mode-llm");
+    const elModeBanner = document.getElementById("mode-banner");
+    const elModeDot = document.getElementById("mode-dot");
+    const elModeTitle = document.getElementById("mode-title");
+    const elModeDesc = document.getElementById("mode-desc");
+    const elLlmApiBar = document.getElementById("llm-api-bar");
+    const elSelectEngine = document.getElementById("select-llm-engine");
+    const elApiKeyWrapper = document.getElementById("api-key-wrapper");
+
+    const elHeaderTokenBadge = document.getElementById("header-token-badge");
+    const elXrayTokenCount = document.getElementById("xray-token-count");
+    const elXrayTurnCount = document.getElementById("xray-turn-count");
+    const elXrayPayloadNote = document.getElementById("xray-payload-note");
+    const elTokenVisualizer = document.getElementById("token-visualizer");
+    const elPayloadPreview = document.getElementById("payload-preview");
+
+    const elSystemInput = document.getElementById("input-system-instruction");
+    const elRulesList = document.getElementById("rules-list");
+    const elCodeDisplay = document.getElementById("code-display");
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function computeTotalContextTokens() {
+      let total = currentMode === "llm" ? estimateTokens(SYSTEM_INSTRUCTION) : 0;
+      for (const msg of conversationHistory) {
+        total += estimateTokens(msg.text);
+      }
+      return total;
+    }
+
+    function renderMessages() {
+      if (conversationHistory.length === 0) {
+        elChatMessages.innerHTML = `
+          <div class="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5 shadow-sm">
+            <p class="font-semibold text-slate-800">Welcome! Try sending a message below.</p>
+            <p>Start in <strong>Rule-Based</strong> mode to see keyword matching, then switch to <strong>Language Model</strong> mode at the top to see how prompts, tokens, and multi-turn context work.</p>
+          </div>
+        `;
+        return;
+      }
+
+      elChatMessages.innerHTML = conversationHistory.map(msg => {
+        const isUser = msg.role === "user";
+        if (isUser) {
+          return `
+            <div class="flex justify-end">
+              <div class="max-w-[82%] bg-indigo-600 text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 text-sm shadow-sm">
+                <p class="whitespace-pre-wrap break-words">${escapeHtml(msg.text)}</p>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="flex justify-start">
+            <div class="max-w-[85%] bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-sm shadow-sm space-y-1.5">
+              <p class="whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(msg.text)}</p>
+              ${msg.badge ? `<div class="inline-block text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${escapeHtml(msg.badge)}</div>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      elChatMessages.scrollTop = elChatMessages.scrollHeight;
+    }
+
+    function renderInspector() {
+      const totalTokens = computeTotalContextTokens();
+      elHeaderTokenBadge.textContent = `~${totalTokens} tokens`;
+      elXrayTokenCount.textContent = `${totalTokens} total tokens`;
+      elXrayTurnCount.textContent = `${conversationHistory.length} message${conversationHistory.length === 1 ? "" : "s"}`;
+
+      // Visualize tokens of the most recent user message
+      const lastUser = [...conversationHistory].reverse().find(m => m.role === "user");
+      if (!lastUser) {
+        elTokenVisualizer.innerHTML = `<span class="text-xs text-slate-400 italic">Send a message to see it split into tokens.</span>`;
+      } else {
+        const tokens = splitIntoApproxTokens(lastUser.text);
+        const palette = [
+          "bg-indigo-100 text-indigo-800",
+          "bg-emerald-100 text-emerald-800",
+          "bg-amber-100 text-amber-800",
+          "bg-sky-100 text-sky-800",
+          "bg-rose-100 text-rose-800"
+        ];
+        elTokenVisualizer.innerHTML = tokens.map((tok, i) => {
+          const display = tok === " " ? "·" : escapeHtml(tok);
+          return `<span class="token-pill ${palette[i % palette.length]}">${display}</span>`;
+        }).join("");
+      }
+
+      // Show exact payload / input sent on next turn
+      if (currentMode === "rule") {
+        elXrayPayloadNote.innerHTML = `In <strong>Rule-Based</strong> mode, only your latest message is checked—past turns are ignored.`;
+        const ruleSnapshot = {
+          mode: "rule-based",
+          latestMessageOnly: lastUser ? lastUser.text : "(waiting for input)",
+          rulesChecked: RULES.map(r => r.keyword)
+        };
+        elPayloadPreview.textContent = JSON.stringify(ruleSnapshot, null, 2);
+      } else {
+        elXrayPayloadNote.innerHTML = `In <strong>Language Model</strong> mode, your app sends <code>system_instruction</code> + the entire <code>contents</code> history on every turn.`;
+        const llmPayload = buildLLMPayload(conversationHistory, SYSTEM_INSTRUCTION);
+        elPayloadPreview.textContent = JSON.stringify(llmPayload, null, 2);
+      }
+    }
+
+    function renderRulesList() {
+      elRulesList.innerHTML = RULES.map((rule, idx) => `
+        <div class="flex items-start justify-between gap-2 bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs">
+          <div class="min-w-0">
+            <span class="font-mono font-semibold text-indigo-700">"${escapeHtml(rule.keyword)}"</span>
+            <span class="text-slate-400 mx-1">&rarr;</span>
+            <span class="text-slate-700 break-words">${escapeHtml(rule.reply)}</span>
+          </div>
+          <button type="button" data-delete-rule="${idx}" class="delete-rule-btn text-slate-400 hover:text-rose-600 font-bold shrink-0 px-1" title="Remove rule">&times;</button>
+        </div>
+      `).join("");
+    }
+
+    function renderCodeTab() {
+      elCodeDisplay.textContent = CODE_SNIPPETS[activeCodeTab];
+      const ruleBtn = document.getElementById("code-subtab-rule");
+      const llmBtn = document.getElementById("code-subtab-llm");
+      if (activeCodeTab === "rule") {
+        ruleBtn.className = "px-2.5 py-1 text-[11px] font-semibold rounded bg-white text-indigo-700 shadow-sm";
+        llmBtn.className = "px-2.5 py-1 text-[11px] font-medium rounded text-slate-600 hover:text-slate-900";
+      } else {
+        llmBtn.className = "px-2.5 py-1 text-[11px] font-semibold rounded bg-white text-indigo-700 shadow-sm";
+        ruleBtn.className = "px-2.5 py-1 text-[11px] font-medium rounded text-slate-600 hover:text-slate-900";
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      activeCodeTab = mode;
+
+      if (mode === "rule") {
+        elBtnModeRule.className = "px-3 py-1.5 text-xs font-medium rounded-md transition-all bg-white text-indigo-700 shadow-sm";
+        elBtnModeLlm.className = "px-3 py-1.5 text-xs font-medium rounded-md transition-all text-slate-600 hover:text-slate-900";
+        elModeBanner.className = "px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs";
+        elModeDot.className = "w-2 h-2 rounded-full bg-indigo-600";
+        elModeTitle.className = "font-semibold text-indigo-900";
+        elModeTitle.textContent = "Rule-Based Bot";
+        elModeDesc.className = "text-indigo-700 hidden sm:inline";
+        elModeDesc.innerHTML = `Checks your text against fixed keywords in <code class="bg-indigo-100 px-1 rounded">RULES</code>.`;
+        elLlmApiBar.classList.add("hidden");
+      } else {
+        elBtnModeLlm.className = "px-3 py-1.5 text-xs font-medium rounded-md transition-all bg-white text-emerald-700 shadow-sm";
+        elBtnModeRule.className = "px-3 py-1.5 text-xs font-medium rounded-md transition-all text-slate-600 hover:text-slate-900";
+        elModeBanner.className = "px-4 py-2.5 bg-emerald-50 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2 text-xs";
+        elModeDot.className = "w-2 h-2 rounded-full bg-emerald-600";
+        elModeTitle.className = "font-semibold text-emerald-900";
+        elModeTitle.textContent = "Language Model Bot";
+        elModeDesc.className = "text-emerald-700 hidden sm:inline";
+        elModeDesc.innerHTML = `Sends <code class="bg-emerald-100 px-1 rounded">SYSTEM_INSTRUCTION</code> + full <code class="bg-emerald-100 px-1 rounded">conversationHistory</code>.`;
+        elLlmApiBar.classList.remove("hidden");
+      }
+
+      renderCodeTab();
+      renderInspector();
+    }
+
+    async function handleSendMessage(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
+      elChatInput.value = "";
+      elBtnSend.disabled = true;
+
+      // Append user message to history
+      conversationHistory.push({ role: "user", text: trimmed });
+      renderMessages();
+      renderInspector();
+
+      // Generate reply using either Rule-Based or LLM pipeline
+      let result;
+      if (currentMode === "rule") {
+        result = getRuleReply(trimmed);
+      } else {
+        result = await getLLMReply(trimmed);
+      }
+
+      conversationHistory.push({
+        role: "model",
+        text: result.text,
+        badge: result.badge
+      });
+
+      elBtnSend.disabled = false;
+      renderMessages();
+      renderInspector();
+      elChatInput.focus();
+    }
+
+    // Event Listeners
+    elChatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handleSendMessage(elChatInput.value);
+    });
+
+    document.querySelectorAll(".quick-prompt").forEach(btn => {
+      btn.addEventListener("click", () => {
+        handleSendMessage(btn.getAttribute("data-prompt"));
+      });
+    });
+
+    elBtnModeRule.addEventListener("click", () => setMode("rule"));
+    elBtnModeLlm.addEventListener("click", () => setMode("llm"));
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      conversationHistory = [];
+      renderMessages();
+      renderInspector();
+    });
+
+    elSelectEngine.addEventListener("change", () => {
+      llmEngine = elSelectEngine.value;
+      if (llmEngine === "gemini") {
+        elApiKeyWrapper.classList.remove("hidden");
+      } else {
+        elApiKeyWrapper.classList.add("hidden");
+      }
+    });
+
+    // Inspector Tabs
+    const inspectorTabs = [
+      { btn: "tab-xray", panel: "panel-xray" },
+      { btn: "tab-rules", panel: "panel-rules" },
+      { btn: "tab-code", panel: "panel-code" }
+    ];
+
+    inspectorTabs.forEach(({ btn, panel }) => {
+      document.getElementById(btn).addEventListener("click", () => {
+        inspectorTabs.forEach(t => {
+          const b = document.getElementById(t.btn);
+          const p = document.getElementById(t.panel);
+          if (t.btn === btn) {
+            b.className = "inspector-tab px-3 py-2 text-xs font-semibold border-b-2 border-indigo-600 text-indigo-700";
+            p.classList.remove("hidden");
+          } else {
+            b.className = "inspector-tab px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800";
+            p.classList.add("hidden");
+          }
+        });
+      });
+    });
+
+    // Mobile View Switcher
+    const elPaneChat = document.getElementById("pane-chat");
+    const elPaneInspector = document.getElementById("pane-inspector");
+    const elMobileChat = document.getElementById("mobile-tab-chat");
+    const elMobileInspector = document.getElementById("mobile-tab-inspector");
+
+    elMobileChat.addEventListener("click", () => {
+      elPaneChat.classList.remove("hidden");
+      elPaneInspector.classList.add("hidden");
+      elMobileChat.className = "flex-1 py-1.5 text-xs font-semibold rounded-md bg-indigo-600 text-white transition-colors";
+      elMobileInspector.className = "flex-1 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:bg-slate-200 transition-colors";
+    });
+
+    elMobileInspector.addEventListener("click", () => {
+      elPaneChat.classList.add("hidden");
+      elPaneInspector.classList.remove("hidden");
+      elPaneInspector.classList.add("flex");
+      elMobileInspector.className = "flex-1 py-1.5 text-xs font-semibold rounded-md bg-indigo-600 text-white transition-colors";
+      elMobileChat.className = "flex-1 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:bg-slate-200 transition-colors";
+    });
+
+    // System Instruction Editing & Presets
+    elSystemInput.value = SYSTEM_INSTRUCTION;
+    elSystemInput.addEventListener("input", () => {
+      SYSTEM_INSTRUCTION = elSystemInput.value;
+      renderInspector();
+    });
+
+    document.querySelectorAll(".persona-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-persona");
+        SYSTEM_INSTRUCTION = PERSONA_PRESETS[key];
+        elSystemInput.value = SYSTEM_INSTRUCTION;
+        renderInspector();
+      });
+    });
+
+    // Add / Delete Keyword Rules
+    document.getElementById("add-rule-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const kwInput = document.getElementById("new-rule-keyword");
+      const repInput = document.getElementById("new-rule-reply");
+      const kw = kwInput.value.trim();
+      const rep = repInput.value.trim();
+      if (!kw || !rep) return;
+
+      RULES.unshift({ keyword: kw, reply: rep });
+      kwInput.value = "";
+      repInput.value = "";
+      renderRulesList();
+      renderInspector();
+    });
+
+    elRulesList.addEventListener("click", (e) => {
+      const btn = e.target.closest(".delete-rule-btn");
+      if (!btn) return;
+      const idx = Number(btn.getAttribute("data-delete-rule"));
+      if (!Number.isNaN(idx)) {
+        RULES.splice(idx, 1);
+        renderRulesList();
+        renderInspector();
+      }
+    });
+
+    // Code Subtabs & Copy
+    document.getElementById("code-subtab-rule").addEventListener("click", () => {
+      activeCodeTab = "rule";
+      renderCodeTab();
+    });
+    document.getElementById("code-subtab-llm").addEventListener("click", () => {
+      activeCodeTab = "llm";
+      renderCodeTab();
+    });
+
+    document.getElementById("btn-copy-code").addEventListener("click", () => {
+      const text = CODE_SNIPPETS[activeCodeTab];
+      const copyBtn = document.getElementById("btn-copy-code");
+      const done = () => {
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          done();
+        });
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        done();
+      }
+    });
+
+    // Initial Render
+    renderMessages();
+    renderRulesList();
+    renderCodeTab();
+    renderInspector();
+  </script>
+</body>
+</html>
